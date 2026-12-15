@@ -1,0 +1,17 @@
+# Rust build output and rustfmt backups
+/target/
+**/*.rs.bk
+
+# Local environment files
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Editor temporary files and OS metadata
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
