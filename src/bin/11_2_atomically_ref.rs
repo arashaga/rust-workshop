@@ -210,6 +210,7 @@ fn main() {
         let task = Arc::clone(&task);
 
         // TODO 2: Spawn a thread using a move closure.
+        // read the block after main to undersrtand some concepts
         let handle = thread::spawn(move || {
             println!("Thread number: {i}");
             task.print();
@@ -227,3 +228,97 @@ fn main() {
 
     println!("Final owners: {}", Arc::strong_count(&task));
 }
+
+/*
+what does it mean that thread::spawn() requires a closure that can safely outlive the function that created it?
+The key is understanding that a new thread can continue running even after the function that started it has finished.
+use std::thread;
+use std::time::Duration;
+
+fn main() {
+    thread::spawn(|| {
+        thread::sleep(Duration::from_secs(3));
+        println!("Worker finished!");
+    });
+
+    println!("Main finished!");
+}
+What happens?
+The main thread starts a worker thread.
+The worker sleeps for three seconds.
+Meanwhile, the main thread prints: Main finished!
+The program may terminate before the worker prints anything.
+Why? Because Rust doesn't automatically wait for spawned threads.
+Now imagine that instead of the main function, we have an ordinary function that starts a thread.
+This is where the lifetime issue becomes clearer.
+
+now consider this:
+use std::thread;
+use std::time::Duration;
+
+fn start_worker() {
+    let message = String::from("Hello from Rust!");
+
+    thread::spawn(|| {
+        thread::sleep(Duration::from_secs(3));
+        println!("{message}");
+    });
+}
+
+fn main() {
+    start_worker();
+
+    println!("Back in main");
+}
+    This code does not compile.
+Step 1: start_worker() creates a String, The function owns the String.
+Step 2: You start a thread,Without move, this closure would normally borrow message because it only needs to read it.
+start_worker()
+    │
+    ├── message: String
+    │
+    └── Worker thread
+            │
+            └── &message
+Step 3: start_worker() finishesHere's the problem.The worker might still be sleeping when start_worker() returns.
+When the function finishes, its local message is dropped.But the worker still wants to use it!
+TIME ────────────────────────────────────────►
+
+start_worker()
+    Create message
+    Start worker
+    Return
+    Drop message
+         │
+         ▼
+         X  String no longer exists
+
+Worker thread
+    Start
+    Sleep 3 seconds
+    Wake up
+    Try to read message  ← DANGER!
+
+Solution: Use move
+use std::thread;
+use std::time::Duration;
+
+fn start_worker() -> thread::JoinHandle<()> {
+    let message = String::from("Hello from Rust!");
+
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(3));
+        println!("{message}");
+    })
+}
+
+fn main() {
+    let handle = start_worker();
+
+    println!("Back in main");
+
+    handle.join().unwrap();
+}
+The move keyword tells Rust to capture message by value.
+Since String isn't Copy, ownership moves into the closure.
+*/
